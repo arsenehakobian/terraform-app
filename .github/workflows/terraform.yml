@@ -1,15 +1,62 @@
+# =============================================================================
+# LESSON 7: check and plan every pull request, with no AWS keys in GitHub
+# Location: .github/workflows/terraform.yml
+#
+#   checks (dev, prod)   formatting, names, types          needs no AWS access
+#   plan   (dev, prod)   what would really change in AWS   read-only access
+#
+# WHAT EACH ONE CATCHES
+#   fmt       messy formatting
+#   validate  misspelled references, missing arguments, wrong types
+#   plan      unexpected creates, replacements and deletes, IF someone reads it
+#   apply     what only AWS can tell you, e.g. a bucket name already taken
+# None of them knows that 6379 should have been 5432. A reviewer has to.
+# =============================================================================
+
 name: terraform
+
+# Runs for pull requests going INTO main.
 on:
   pull_request:
     branches:
       - main
 
+# Default for every job: may read the code, nothing else.
 permissions:
   contents: read
 
 jobs:
   checks:
     runs-on: ubuntu-latest
+    strategy:
+      # One run per environment. A matrix belongs to ONE job: without this block,
+      # matrix.env is empty, the folder becomes "envs/", and the checks can pass
+      # without checking anything.
+      matrix:
+        env: [dev, prod]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: "1.17.3" # exact version, so every run is the same
+
+      - name: Format
+        run: terraform fmt -check -recursive # reports problems, doesn't fix them
+
+      - name: Init
+        working-directory: envs/${{ matrix.env }}
+        run: terraform init -backend=false # skips S3, so no credentials needed
+
+      - name: Validate
+        working-directory: envs/${{ matrix.env }}
+        run: terraform validate
+
+  plan:
+    needs: checks # no point planning code that doesn't validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read # job permissions replace the defaults, so repeat this
+      id-token: write # lets the job ask GitHub for a signed identity token
     strategy:
       matrix:
         env: [dev, prod]
@@ -19,32 +66,8 @@ jobs:
         with:
           terraform_version: "1.17.3"
 
-      - name: Format
-        run: terraform fmt -check -recursive
-
-      - name: Init
-        working-directory: envs/${{ matrix.env }}
-        run: terraform init -backend=false
-
-      - name: Validate
-        working-directory: envs/${{ matrix.env }}
-        run: terraform validate
-
-  plan:
-    needs: checks                  # only runs if the checks pass
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      id-token: write              # lets the job ask GitHub for its signed token
-    strategy:
-      matrix:
-        env: [dev, prod]           # one run for each: like for_each
-    steps:
-      - uses: actions/checkout@v7
-      - uses: hashicorp/setup-terraform@v4
-        with:
-          terraform_version: "1.17.3"
-
+      # OIDC: shows GitHub's signed token to AWS and gets credentials that
+      # expire. Nothing is stored in GitHub. A role ARN isn't a secret.
       - name: Get temporary AWS credentials
         uses: aws-actions/configure-aws-credentials@v6
         with:
@@ -53,8 +76,12 @@ jobs:
 
       - name: Init
         working-directory: envs/${{ matrix.env }}
-        run: terraform init
+        run: terraform init # the real backend this time: plan needs the state
 
+      # -input=false  fail instead of waiting for an answer nobody can type
+      # -no-color     readable logs
+      # -lock=false   locking writes a file to S3, and this role can only read.
+      #               Fine for a plan nobody applies. NEVER use it with apply.
       - name: Plan
         working-directory: envs/${{ matrix.env }}
         run: terraform plan -input=false -no-color -lock=false
