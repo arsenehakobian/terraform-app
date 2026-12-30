@@ -25,8 +25,8 @@ provider "aws" {
 }
 
 module "app" {
-  source = "../../modules/app"
-  env = "prod"
+  source        = "../../modules/app"
+  env           = "prod"
   desired_count = 2
 }
 
