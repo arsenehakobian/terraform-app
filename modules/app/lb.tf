@@ -31,7 +31,7 @@ resource "aws_lb_target_group" "app" {
   port        = 8000 # where the container listens
   protocol    = "HTTP"
   target_type = "ip" # required for Fargate: every task has its own IP
-  vpc_id      = aws_vpc.demo_vpc.id
+  vpc_id      = aws_vpc.demo_vpcc.id
 
   # Must answer 200. Doesn't touch the database (see app.py for why).
   health_check {
