@@ -10,6 +10,9 @@ permissions:
 jobs:
   checks:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        env: [dev, prod]
     steps:
       - uses: actions/checkout@v7
       - uses: hashicorp/setup-terraform@v4
@@ -20,9 +23,38 @@ jobs:
         run: terraform fmt -check -recursive
 
       - name: Init
-        working-directory: envs/dev
+        working-directory: envs/${{ matrix.env }}
         run: terraform init -backend=false
 
       - name: Validate
-        working-directory: envs/dev
+        working-directory: envs/${{ matrix.env }}
         run: terraform validate
+
+  plan:
+    needs: checks                  # only runs if the checks pass
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write              # lets the job ask GitHub for its signed token
+    strategy:
+      matrix:
+        env: [dev, prod]           # one run for each: like for_each
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: "1.17.3"
+
+      - name: Get temporary AWS credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: arn:aws:iam::926119236392:role/github-terraform-plan
+          aws-region: eu-north-1
+
+      - name: Init
+        working-directory: envs/${{ matrix.env }}
+        run: terraform init
+
+      - name: Plan
+        working-directory: envs/${{ matrix.env }}
+        run: terraform plan -input=false -no-color -lock=false
