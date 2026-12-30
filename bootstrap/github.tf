@@ -39,7 +39,7 @@ resource "aws_iam_role" "github_plan" {
           # The numbers are permanent IDs, used by repos created since July 2026.
           # Find yours with:
           #   gh api repos/{owner}/{repo}/actions/oidc/customization/sub
-          "token.actions.githubusercontent.com:sub" = "repo:arsenehakobian@85190907/terraform-app@1517777856:pull_request"
+          "token.actions.githubusercontent.com:sub" = "repo:arsenehakobian@85190907/uptime-monitor@1517777856:pull_request"
         }
       }
     }]
