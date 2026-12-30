@@ -26,7 +26,7 @@ provider "aws" {
 
 module "app" {
   source = "../../modules/app"
-  env = "dev"
+  env    = "dev"
 }
 
 output "dns_name" {
